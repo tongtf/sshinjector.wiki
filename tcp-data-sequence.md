@@ -1,33 +1,8 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TCP 数据通路时序</title>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Roboto:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-  :root { --paper:#f8f9ff; --ink:#191c20; --muted:#535f70; --soft:#73777f;
-          --accent:#1565c0; --accent-tint:rgba(21,101,192,0.08); --rule:rgba(25,28,32,0.12); }
-  body { margin:0; background:var(--paper); color:var(--ink); font-family:'Roboto',sans-serif; }
-  .wrap { max-width:1100px; margin:0 auto; padding:40px 32px 24px; }
-  .eyebrow { font-family:'Geist Mono',monospace; font-size:12px; font-weight:500;
-             letter-spacing:0.18em; text-transform:uppercase; color:var(--muted); margin:0; }
-  h1 { font-family:'Instrument Serif',serif; font-weight:400; font-size:44px; margin:8px 0 4px; }
-  .sub { color:var(--muted); font-size:15px; margin:0 0 24px; }
-  .fig { border:1px solid var(--rule); border-radius:8px; padding:16px; overflow-x:auto; }
-  svg { display:block; }
-  .foot { margin-top:16px; font-family:'Geist Mono',monospace; font-size:11px;
-          color:var(--soft); border-top:1px solid var(--rule); padding-top:12px; }
-  .msg { font-family:'Geist Mono',monospace; font-size:10px; fill:#191c20; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <p class="eyebrow">SEQUENCE · TCP DATA PATH</p>
-  <h1>TCP 数据通路时序</h1>
-  <p class="sub">一条连接从 SYN 到双向中继 · 出向背压 + 回向直通</p>
-  <div class="fig">
-  <svg viewBox="0 0 1100 800" xmlns="http://www.w3.org/2000/svg" font-family="'Roboto',sans-serif">
+# TCP 数据通路时序
+
+一条连接从 SYN 到双向中继 · 出向背压 + 回向直通
+
+<svg viewBox="0 0 1100 800" xmlns="http://www.w3.org/2000/svg" font-family="'Roboto',sans-serif">
     <defs>
       <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
         <polygon points="0 0, 8 3, 0 6" fill="#535f70"/>
@@ -122,10 +97,3 @@
     <line x1="352" y1="774" x2="392" y2="774" stroke="#1565c0" stroke-width="1.2"/>
     <text x="400" y="777" fill="#73777f" font-size="9" font-family="'Geist Mono',monospace">回向直通</text>
   </svg>
-  </div>
-  <p class="foot">SSHInjector · 出向背压：Channel(256) 满 → 单槽 pendingToSshBlock → 暂停 OP_READ → loopback 满 →
-    forwardToSocks 非阻塞写失败丢弃段 + 不回 ACK（浏览器 TCP 重传兜底, 不阻塞 packetLoop）；
-    回向 relay 跑 SshIoDispatcher, 回调 (data, off, len) 零拷贝, 组包每段 1 分配 1 拷贝</p>
-</div>
-</body>
-</html>

@@ -1,32 +1,8 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TCP 数据通路流程</title>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Roboto:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-  :root { --paper:#f8f9ff; --ink:#191c20; --muted:#535f70; --soft:#73777f;
-          --accent:#1565c0; --accent-tint:rgba(21,101,192,0.08); --rule:rgba(25,28,32,0.12); }
-  body { margin:0; background:var(--paper); color:var(--ink); font-family:'Roboto',sans-serif; }
-  .wrap { max-width:980px; margin:0 auto; padding:40px 32px 24px; }
-  .eyebrow { font-family:'Geist Mono',monospace; font-size:12px; font-weight:500;
-             letter-spacing:0.18em; text-transform:uppercase; color:var(--muted); margin:0; }
-  h1 { font-family:'Instrument Serif',serif; font-weight:400; font-size:44px; margin:8px 0 4px; }
-  .sub { color:var(--muted); font-size:15px; margin:0 0 24px; }
-  .fig { border:1px solid var(--rule); border-radius:8px; padding:16px; overflow-x:auto; }
-  svg { display:block; }
-  .foot { margin-top:16px; font-family:'Geist Mono',monospace; font-size:11px;
-          color:var(--soft); border-top:1px solid var(--rule); padding-top:12px; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <p class="eyebrow">FLOWCHART · TCP PATH</p>
-  <h1>TCP 数据通路流程</h1>
-  <p class="sub">TcpStateMachine.processTcpPacket — 连接建立 · SOCKS5 通道 · 回向直通（TcpStateMachine.kt:85-339）</p>
-  <div class="fig">
-  <svg viewBox="0 0 960 700" xmlns="http://www.w3.org/2000/svg" font-family="'Roboto',sans-serif">
+# TCP 数据通路流程
+
+TcpStateMachine.processTcpPacket — 连接建立 · SOCKS5 通道 · 回向直通（TcpStateMachine.kt:85-339）
+
+<svg viewBox="0 0 960 700" xmlns="http://www.w3.org/2000/svg" font-family="'Roboto',sans-serif">
     <defs>
       <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
         <polygon points="0 0, 8 3, 0 6" fill="#535f70"/>
@@ -118,8 +94,3 @@
     <line x1="380" y1="686" x2="420" y2="686" stroke="#73777f" stroke-width="1" stroke-dasharray="4,3"/>
     <text x="428" y="689" fill="#73777f" font-size="9" font-family="'Geist Mono',monospace">降级 / 失败</text>
   </svg>
-  </div>
-  <p class="foot">SSHInjector · 已建连接数据按 seq 严格校验（重传丢弃、乱序触发快重传）；FIN/RST 关闭连接</p>
-</div>
-</body>
-</html>

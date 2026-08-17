@@ -1,38 +1,8 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SSHInjector 系统架构</title>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Roboto:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-  :root {
-    --paper: #f8f9ff; --paper2: #dfe2eb; --ink: #191c20; --muted: #535f70;
-    --soft: #73777f; --accent: #1565c0; --accent-tint: rgba(21,101,192,0.08);
-    --link: #2e5aa8; --rule: rgba(25,28,32,0.12);
-  }
-  body { margin: 0; background: var(--paper); color: var(--ink);
-         font-family: 'Roboto', sans-serif; }
-  .wrap { max-width: 1240px; margin: 0 auto; padding: 40px 32px 24px; }
-  .eyebrow { font-family: 'Geist Mono', monospace; font-size: 12px; font-weight: 500;
-             letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin: 0; }
-  h1 { font-family: 'Instrument Serif', serif; font-weight: 400; font-size: 44px;
-       margin: 8px 0 4px; }
-  .sub { color: var(--muted); font-size: 15px; margin: 0 0 24px; }
-  .fig { border: 1px solid var(--rule); border-radius: 8px; padding: 16px;
-         background: var(--paper); overflow-x: auto; }
-  svg { display: block; }
-  .foot { margin-top: 16px; font-family: 'Geist Mono', monospace; font-size: 11px;
-          color: var(--soft); border-top: 1px solid var(--rule); padding-top: 12px; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <p class="eyebrow">ARCHITECTURE · SSHINJECTOR</p>
-  <h1>系统架构</h1>
-  <p class="sub">Android 14+ SSH SOCKS5 代理 — UI / VPN 引擎 / 本地代理与持久化三层</p>
-  <div class="fig">
-  <svg viewBox="0 0 1240 880" xmlns="http://www.w3.org/2000/svg" font-family="'Roboto',sans-serif">
+# SSHInjector 系统架构
+
+Android 14+ SSH SOCKS5 代理 — UI / VPN 引擎 / 本地代理与持久化三层
+
+<svg viewBox="0 0 1240 880" xmlns="http://www.w3.org/2000/svg" font-family="'Roboto',sans-serif">
     <defs>
       <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
         <polygon points="0 0, 8 3, 0 6" fill="#535f70"/>
@@ -157,8 +127,3 @@
     <rect x="396" y="859" width="52" height="14" rx="4" fill="rgba(21,101,192,0.08)" stroke="#1565c0" stroke-width="0.8"/>
     <text x="456" y="869" fill="#73777f" font-size="9" font-family="'Geist Mono',monospace">核心控制器</text>
   </svg>
-  </div>
-  <p class="foot">SSHInjector · docs/diagrams/architecture-system.html · 生成于功能逻辑梳理工作流</p>
-</div>
-</body>
-</html>

@@ -1,32 +1,8 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>服务器一键配置流程</title>
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Roboto:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-  :root { --paper:#f8f9ff; --ink:#191c20; --muted:#535f70; --soft:#73777f;
-          --accent:#1565c0; --accent-tint:rgba(21,101,192,0.08); --rule:rgba(25,28,32,0.12); }
-  body { margin:0; background:var(--paper); color:var(--ink); font-family:'Roboto',sans-serif; }
-  .wrap { max-width:940px; margin:0 auto; padding:40px 32px 24px; }
-  .eyebrow { font-family:'Geist Mono',monospace; font-size:12px; font-weight:500;
-             letter-spacing:0.18em; text-transform:uppercase; color:var(--muted); margin:0; }
-  h1 { font-family:'Instrument Serif',serif; font-weight:400; font-size:44px; margin:8px 0 4px; }
-  .sub { color:var(--muted); font-size:15px; margin:0 0 24px; }
-  .fig { border:1px solid var(--rule); border-radius:8px; padding:16px; overflow-x:auto; }
-  svg { display:block; }
-  .foot { margin-top:16px; font-family:'Geist Mono',monospace; font-size:11px;
-          color:var(--soft); border-top:1px solid var(--rule); padding-top:12px; }
-</style>
-</head>
-<body>
-<div class="wrap">
-  <p class="eyebrow">FLOWCHART · PROVISIONING</p>
-  <h1>服务器一键配置流程</h1>
-  <p class="sub">ServerWizard → ServerProvisioner 六步编排 · 脚本 SHA-256 防篡改（ServerProvisioner.kt:79-112）</p>
-  <div class="fig">
-  <svg viewBox="0 0 940 820" xmlns="http://www.w3.org/2000/svg" font-family="'Roboto',sans-serif">
+# 服务器一键配置流程
+
+ServerWizard → ServerProvisioner 六步编排 · 脚本 SHA-256 防篡改（ServerProvisioner.kt:79-112）
+
+<svg viewBox="0 0 940 820" xmlns="http://www.w3.org/2000/svg" font-family="'Roboto',sans-serif">
     <defs>
       <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
         <polygon points="0 0, 8 3, 0 6" fill="#535f70"/>
@@ -105,8 +81,3 @@
     <line x1="244" y1="810" x2="284" y2="810" stroke="#73777f" stroke-width="1" stroke-dasharray="4,3"/>
     <text x="292" y="813" fill="#73777f" font-size="9" font-family="'Geist Mono',monospace">失败 / 中止</text>
   </svg>
-  </div>
-  <p class="foot">SSHInjector · 脚本与 SHA-256 硬编码一致（ServerProvisioning.kt:13）；成功保存 username=sshproxy · ECDSA_P256</p>
-</div>
-</body>
-</html>
