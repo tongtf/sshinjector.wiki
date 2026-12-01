@@ -1,99 +1,126 @@
 # 开发指南
 
-> 面向开发者的构建、架构、测试与关键陷阱说明。内容与仓库 `AGENTS.md` 同步。
+> 面向 **v1.3.5**。架构与实现细节以仓库根 **`AGENTS.md`** 为最终事实源；本页是给新开发者的导览。
 
-## 项目概览
+## 1. 项目概览
 
-Android 14+ (minSdk 34, compileSdk/targetSdk 35) SSH SOCKS5 proxy app. Kotlin + Jetpack Compose + Hilt + Room. Single module `app/`, package **`cn.srv0.sshinjector`** (not `com.*`).
+- **单模块** `app/`，包名 **`cn.srv0.sshinjector`**（不是 `com.*`）。
+- **minSdk 33 / targetSdk 35 / compileSdk 37**；Kotlin 2.4.20、AGP 9.3.1、Hilt 2.60.1（KSP）、
+  Room 2.8.4、Compose Material3、jsch `com.github.mwiede:jsch:2.28.7`、dnsjava 3.6.5。
+- 数据通路：`VpnService TUN → PacketProcessor → TcpStateMachine/UdpRelay → 本地 SOCKS5
+  (127.0.0.1:1080) → TunnelManager/Socks5TunnelPlugin → JSch ChannelDirectTCPIP → 远端`。
+- 隧道插件当前只有 `socks5`；多出口 = 多个插件实例（每出口一套 SOCKS 监听 + SSH 池）。
 
-Traffic path: VpnService TUN → `PacketProcessor` → `TcpStateMachine`/`UdpRelay` → local SOCKS5 (`Socks5ProxyServer`) → JSch `ChannelDirectTCPIP` → remote. Default tunnel is `socks5`.
+## 2. 构建与验证
 
-## 构建与验证
+**必须 JDK 17**（更高版本可能失败）：
 
-**JDK 17 is required** — system default JDK 25 fails the build. Use:
 ```bash
-JAVA_HOME=/usr/lib/jvm/jdk-17.0.19+10 ./gradlew ...
+JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew testDebugUnitTest
+JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew assembleDebug
+JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew ktlintCheck detekt
+JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew lintDebug
+JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew assembleRelease
+JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew bundleRelease
 ```
 
+- 产物按 ABI 拆分：`sshinjector-<version>-arm64-v8a[-debug].apk` / `...-armeabi-v7a...`；
+  AAB 为 `sshinjector-<version>-release.aab`；**脚本引用一律用 glob，不要写死版本号**。
+- 版本号单源：`app/build.gradle.kts` 顶部的 `appVersionCode` / `appVersionName`。
+- 签名：仓库根 `keystore.properties` + `keystore/release.jks`（均 gitignored），或 CI 的
+  `KEYSTORE_*` / `RELEASE_KEYSTORE_B64`；缺失时回退本机 debug key 并告警。CI 的 Release
+  构建会用 `apksigner` 校验指纹，防止误发 debug 签名包。
+
+## 3. 架构分层
+
+| 层 | 位置 | 职责 |
+|---|---|---|
+| UI | `ui/` | Compose 屏幕 + ViewModel；ViewModel 不解析资源文案（用哨兵 + 页面映射） |
+| 领域 | `domain/` | `VpnController`、`ServerRepository`、统计/路由/资源纯逻辑、`AppMetrics` |
+| 数据 | `data/` | Room v7、DataStore、JSch、Keystore、ServerProvisioner、Tunnel 插件 |
+| 系统 | `vpn/` | `SshVpnService`（前台服务、TUN）、`BootReceiver` |
+| DI | `di/` | `AppModule`（@Provides）+ `TunnelModule`（@Binds @IntoMap @StringKey） |
+
+**核心组件**：
+
+- `VpnController`：会话生命周期、状态机、统计聚合、日志出口、DNS 投递、健康评估。
+- `SshVpnService`：`VpnService` 接口、TUN 建立、白名单/路由、前台通知、重连调度。
+- `PacketProcessor`：IPv4/IPv6 定界、协议分派、连接 key、ICMPv6。
+- `TcpStateMachine`：SYN/SYN-ACK/ACK、连接表、回程窗口闸门、关闭语义、假 IP 配对。
+- `Socks5ProxyServer`：NIO Selector、SOCKS5 握手/认证/CONNECT、出向 Channel 背压、回程直通。
+- `TunnelManager` + `Socks5TunnelPlugin`：多出口启动/停止/健康/身份复查；每出口独立 SSH 池。
+- `JschSshClient`：3 会话池、keepAlive、往返探活、通道预算、池失败重建。
+- `TunWriter/TunSink`：单写者队列；控制包非阻塞、回程/DNS 必须 `writeBlocking`。
+- `DnsInterceptor`：四种传输模式、假 IP 生命周期、缓存、非 A/AAAA 受保护查询。
+- `DomainStatsStore`：会话级域名统计；`ResourceArbiter`/`AutoTuner`：资源档位与用量。
+
+## 4. 数据面关键不变量（改动前必读）
+
+1. **上行/回程记账与序号**：`forwardedBytes` 的“写 + 记账”在同一连接写锁内；回程
+   `serverSeq` 分配 + TUN 写与关闭包共用 `downlinkLock`。
+2. **回程窗口闸门**：`awaitFlowCapacity` 在 `flowLock` 内等待（1s 超时兜底），TUN 写必须在锁外；
+   批量写先 flush 再等下一次窗口。
+3. **`pendingReturn`**：SYN-ACK 未写出 / flush 期间的回程排队；队列访问只在 `pendingReturnLock`；
+   溢出必须计数上报（禁止静默丢）。
+4. **关闭语义**：`REMOTE_CLEAN` → FIN+ACK；`SESSION_LOST` → RST 且单独计数；`LOCAL_ABORT` → RST。
+   远端 clean EOF 必须先排空回程队列再 close。
+5. **假 IP 生命周期**：按活动连接数 acquire/release；归零后宽限期 60s；复用要撤销待摘除；
+   `markEstablished` 是唯一建立入口（与 close 同锁复查 Closed）。
+6. **SOCKS5 连接窗口**：`Connecting` 期间立即 `suspendLocalRead()`；`onTargetConnected` 先置
+   `Relaying` + 放开 OP_READ，再写成功应答（顺序反了会永久卡单请求连接）。
+7. **背压**：`kotlinx Channel` + 连接级单槽；`trySend` 失败与单槽发布必须在同一把
+   `backpressureLock` 内；`OP_READ` 的 RMW 也走该锁。
+8. **DNS**：假 IP 计数器无符号 clamp、会话代际丢弃旧应答、缓存只存成功答案；上游 DNS 必须
+   排除 VPN 网络（白名单模式下 `activeNetwork` 就是本 VPN）。
+9. **多出口**：DNS 提升只看规则文本（不看出口健康）；会话开始时的开关决定本次是否提升；
+   `selectExit` 按 failover/饱和回退。
+10. **TUN 写**：只有真正写出才计流量；控制包队列满丢弃是背压，不算 TUN 写失败。
+
+## 5. 观测与诊断
+
+- `VpnController.addLog` 是唯一落盘出口；`AppMetrics` 按静态前缀对 WARNING/ERROR 归因，
+  每 60s + 断开时输出「故障归因」。
+- 数据面快照：60s 周期 + 断开前强制一条；含速率、TCP/UDP/ICMPv6、背压丢弃、回程缓存、
+  闸门等待、SSH 池/通道、TUN 写队列、DNS 映射、域名统计、资源节。
+- `StrictModeReporter`（仅 debug）：`attachBaseContext` 最早安装，会话边界聚合成一行 DEBUG。
+- 日志页支持复制/导出到 `Download/`；无 adb 时这是唯一证据出口。
+
+## 6. 测试与质量门禁
+
+当前 **806** 个 JVM 单测；CI 分离执行 ktlint / detekt / lint / 单测 / 覆盖率 / androidTest 编译。
+详见 [[Testing]]。核心门禁：
+
+- `TestHygieneTest`：禁止恒真断言、自比较、裸 `assert`、`@Ignore`/`Assume`、`runCatching.isSuccess`。
+- 测试数量基线 `scripts/test-baseline.json`：删用例必须显式改基线。
+- 覆盖率 ratchet `scripts/coverage-baseline.json`：按包只升不降 + 关键包绝对下限。
+- 夜间模拟器跑真实 Keystore/Room 迁移；变异冒烟验证关键用例会红。
+
+## 7. 发布流程
+
 ```bash
-./gradlew testDebugUnitTest   # unit tests (JUnit4)
-./gradlew assembleDebug       # fast compile check (surfaces Kotlin warnings)
-./gradlew ktlintCheck         # CI runs each quality gate separately:
-./gradlew detekt
-./gradlew lint
-./gradlew assembleRelease     # release APK (debug-signed, see below)
+# 1. 改 app/build.gradle.kts 顶部 versionCode/versionName
+# 2. 提交
+git commit -am "chore: bump version to X.Y.Z"
+git push origin main
+# 3. 打 tag 触发 CI: lint/test → assembleRelease/bundleRelease →
+#    签名指纹断言 → GitHub Release（APK ×2 + AAB）
+git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
-**APK naming & ABI split**: `splits.abi` produces one APK per platform (`arm64-v8a`, `armeabi-v7a`, `x86_64`; x86 dropped — no Android 14+ device uses it). Outputs are `app/build/outputs/apk/{debug,release}/sshinjector-<version>[-debug]-<abi>.apk` (e.g. `sshinjector-1.0.5-arm64-v8a.apk`); the AAB stays `app-release.aab`. `outputFileName` uses `$versionName` template strings — ktlint's kotlin-script `redundant-curly-braces` fails `${versionName}` on CI, keep `$versionName`.
+CI：`.github/workflows/ci.yml`（PR/main）+ `.github/workflows/android-nightly.yml`（每日真机）。
 
-**Release signing**: `buildTypes.release` wires `signingConfigs.getByName("debug")`. The `signingConfigs.create("release")` block (env-var based) is **dead config**. Release always uses `app/debug.keystore`.
+## 8. 常见坑（摘要，完整版见 `AGENTS.md`）
 
-**CI** (`.github/workflows/ci.yml`): `lint-and-test` runs ktlint/detekt/lint/test as **separate steps** (detekt+lint in one gradle invocation OOMs the runner). Then `build-debug`. Pushing a `v*` tag additionally triggers `build-release`: `assembleRelease bundleRelease` + creates a GitHub Release with the split APKs/AAB (job needs `permissions: contents: write`). Release notes are generated by git-cliff (`cliff.toml`) from Conventional Commits — commit message quality directly shapes the GitHub Release body. `actions/upload-artifact@v5` / `setup-android@v3` print a harmless Node 20 deprecation warning. Artifact/release paths use globs (`apk/{debug,release}/*.apk`) to match the ABI-split names — keep them glob-based.
-
-## Code Style
-
-- **Must pass** all three before commit: detekt + ktlint + Android Lint
-- Line length: 120, indent: 4, continuation indent: 8
-- Import order: java → kotlin → blank → static; `androidx.compose.*` / `kotlinx.coroutines.*` allow wildcards
-- MagicNumber whitelist: 0-4096 (detekt.yml); local vars/properties/calls ignored
-- Commits: Conventional Commits
-
-## Architecture (as of the perf rewrite on `main`)
-
-- **Single module**: `app/src/main/java/cn/srv0/sshinjector/`
-- **DI**: Hilt (KSP). `di/AppModule.kt` (`@Provides`) + `di/TunnelModule.kt` (`@Binds @IntoMap @StringKey`). ksp arg `hilt.disableAggregatingTask=true`
-- **Tunnel plugin** (`domain/vpn/tunnel/` + `data/remote/tunnel/`): only `socks5`. Add a tunnel: implement `TunnelPlugin`, bind in `TunnelModule.kt`, describe in `TunnelConfigDescriptor`
-- **TCP data flow**: `VpnController.packetLoop` → `PacketProcessor` → `TcpStateMachine.processTcpPacket` → `forwardThroughLocalSocks` (SOCKS5 to `127.0.0.1:1080`) → `Socks5ProxyServer`
-  - **Outgoing** (Socks5ProxyServer): eventLoop reads local channel → `enqueueToSsh` → **`kotlinx.coroutines.channels.Channel`** (`toSshChannel`, capacity=256) → writer coroutine `for (data in channel)` **suspends** (no thread held) → SSH. Queue-full data goes to a connection-level single slot `pendingToSshBlock` (never overwritten — read pauses right after), pausing `OP_READ` as backpressure. If the loopback buffer then fills, `TcpStateMachine.forwardToSocks` (non-blocking write, `TcpStateMachine.kt:1037`) drops the segment and returns false — caller does **not** advance `forwardedBytes` / does **not** ACK, so the browser TCP retransmission recovers the data; backpressure stays connection-local instead of stalling `packetLoop` for all connections.
-  - **Return path** (`TcpStateMachine`): `registerTunCallback(localPort)` → `Socks5ProxyServer` invokes callback **with `(data, offset, length)` zero-copy view** (buffer owned by the relay loop, do not retain) → `writeTcpPayloadToTun` → TUN directly (skips local SOCKS round-trip). Segment assembly is 1 alloc + 1 copy per 1460B segment; `ChecksumCalculator.tcpChecksum` is streaming (no pseudo-header temp buffer). Fallback to `startRelayFromSocks` if registration fails.
-- **SSH IO threads**: writes + channel.connect + the return-path reader `startRelayFromTarget` (Socks5ProxyServer.kt:669) and `TcpStateMachine` fallback relays all run on `SshIoDispatcher` (`domain/vpn/SshIoDispatcher.kt`; `ThreadPoolExecutor(core=16, max=128, SynchronousQueue, allowCoreThreadTimeOut=true, CallerRunsPolicy)`) — each active connection holds 1 blocking thread in the dedicated pool, not on shared `Dispatchers.IO` (JSch read is not suspendable/reusable).
-- **Stats**: per-packet hot paths only touch `AtomicLong` counters (`PacketStats.addPacket/addError`, `VpnController` bytes/packets counters); `PacketProcessor` and `VpnController.statsFlushLoop` publish to StateFlows every 100ms (no per-packet MutableStateFlow emission).
-- **JSch channels**: `TCPNoDelay=yes` + reflection-set window (8MB) and `sendMaxPacketSize` (64KB); reflection Methods cached once in companion (no per-connection `declaredMethods` scan).
-- **UDP**: **degraded** — non-DNS UDP (QUIC/games) entering the TUN is explicitly dropped and counted (`UdpRelay.processUdpPacket`); `TunnelCapability.UDP` removed, `sendUdp` throws. Do not re-add a fake "UDP relay": the local proxy only listens TCP.
-- **DNS**: `DnsInterceptor` REMOTE/WHITELIST mode fakes IPs (198.18.x.x / fd00::x) and maps `ipToDomain` for CONNECT; SYSTEM / DOMAIN_SPLIT (list miss) resolve via protected sockets. Non-A/AAAA queries (MX/TXT/PTR) in REMOTE mode fall back to a **protected-socket system-DNS lookup** (protect function is set unconditionally for all modes). `pendingResponses` is an **unlimited `Channel`** (not a polled queue) — `VpnController.dnsResponseDeliveryLoop` suspends on `receiveCatching()`. Fake-IP counters reset to the max remaining mapping after eviction, **clamped** to never fall below the allocation base (`198.18.0.0` / `fd00::2` — `fd00::1` is the VPN gateway).
-- **VPN**: `vpn/SshVpnService` (foreground), `vpn/BootReceiver`. `buildVpnBuilder` adds `addDisallowedApplication(ownPackage)` **only in non-whitelist mode**. State machine: `Disconnected↔Connecting↔Connected↔Disconnecting` + `Failed` (VpnService layer only).
-- **Room** 2.6.1, **DB version 4** — entities are only `Server` + `WhitelistApp` (no Session/Traffic; stats are in-memory). Migrations: 2→3 added `tunnelType`/`tunnelConfigJson`, 3→4 dropped them for `socksPort`. ksp `room.schemaLocation`
-- **Provisioning**: `data/remote/config/ServerProvisioner.kt` + wizard UI. Script `assets/ssh_setup_script.sh`, SHA-256 hardcoded in `ServerProvisioning.kt:13` (kept in sync by `SetupScriptConsistencyTest`). Auto-detects OpenSSH (full chroot+Match) vs dropbear/OpenWrt (basic mode, marker `/etc/dropbear/sshinjector.configured`); pubkey via SSH stdin. Guide: `docs/server-setup.md`
-- **Diagrams**: `docs/diagrams/index.html` — architecture, state machines, flowcharts, sequences cross-checked against file:line. Update them when you change the flows they document.
-
-## Tests
-
-Unit tests in `app/src/test/java/cn/srv0/sshinjector/`. Concurrency-critical ones:
-- `Socks5BackpressureTest` — Channel outgoing backpressure must not lose/reorder data (previous ArrayDeque+suspended-slot queue **failed consistently**: accepted>consumed). Keep its wait loops **bounded** — an unbounded `while (pending != null) yield()` hung CI for 26min until the `lint-and-test` job's 30min timeout cancelled it; now uses a 30s deadline + explicit `fail`
-- `SshIoDispatcherTest` — dynamic pool must cover 40 concurrent blocking tasks (no queue starvation)
-- `BoundedBackpressureQueue` was **deleted** (concurrency bug); don't reintroduce it.
-
-- `app/build.gradle.kts` enables `testLogging` (started/passed/failed/skipped), so a future CI hang is attributable to the exact test case
-- **androidTest never runs in CI** (only `testDebugUnitTest` does); it only compiles when you run `connectedDebugAndroidTest` on a device — stale androidTest (e.g. `DatabaseIntegrationTest` once referenced removed DAO methods) can rot unnoticed
-
-## Key Gotchas
-
-- **JDK 17 required** (default JDK 25 fails build) — see Build & Verify
-- **Outgoing queue**: use kotlinx `Channel` with connection-level single pending slot. Do **not** use `ArrayBlockingQueue`+suspended-slot (data loss under concurrency broke connectivity)
-- **SSH isolation**: use the dynamic `SshIoDispatcher`. Do **not** use `Dispatchers.IO.limitedParallelism(small)` — coroutines queue when connections exceed parallelism, breaking connectivity
-- **JSch via jitpack.io** — `settings.gradle.kts` configures jitpack (needed for mwiede/jsch)
-- **Repos in `settings.gradle.kts`**: Tencent/Tsinghua mirrors are listed **before** google()/mavenCentral(), so new deps resolve through mirrors first. `RepositoriesMode.FAIL_ON_PROJECT_REPOS` bans project-level repos — add dependencies in `app/build.gradle.kts` only
-- **Versions live only in root `build.gradle.kts`** plugins block (AGP 8.6.0, Kotlin 2.0.21, Hilt 2.53.1, KSP 2.0.21-1.0.28). `gradle.properties` holds no versions. Compose compiler comes from `org.jetbrains.kotlin.plugin.compose` (tracks the Kotlin version — no manual pin)
-- `configurations.all` forces `androidx.tracing:tracing:1.1.0` — don't remove when bumping deps
-- `local.properties` not committed (SDK path + signing)
-- ProGuard/R8 on in Release — watch `proguard-rules.pro` for reflected code (e.g. `setChannelWindowSize` uses reflection on JSch)
-- **Dead-code enums/paths**: cleaned — `VpnStatus` keeps only the 5 used states; `TcpStateMachine.pendingConnect`/`completeDeferredConnect` (SNI/HTTP domain extraction) deleted. `Failed` is set by the VpnService layer and by `JschSshClient.checkPoolHealth` (which triggers `SshVpnService.autoReconnect` via `connectionState` observer).
-- **Global network settings now take effect at runtime** (全局优先 + per-server 回退): `SettingsDataStore.mtu/keepAlive` are nullable (`null` = unset → fall back to per-server fields), `enableIPv6` nullable too; `SshVpnService.mergeGlobalSettings` merges on connect, `buildVpnBuilder` routes IPv6 conditionally, `ServerEditScreen` shows "全局设置" hints. `last_server_id` is written on successful connect and cleared on user disconnect — BootReceiver auto-connect works (Android 14+ FGS-from-boot still needs a real-device check).
-- **Passwords are encrypted at the DAO boundary**: `ServerEditViewModel.save` routes every write through `CredentialCrypto` (AES-GCM, Android Keystore) and preserves stored fields the form doesn't show (password, hostKeyFingerprint, dnsMode, allowedPackages, …) — editing a server no longer wipes them. The wizard never stores login credentials by design (provisioning-only). `ServerRepository` mapping also encrypts/decrypts — every runtime consumer (`SshVpnService`, `MainViewModel`, `JschSshClient`) reads `ServerConfig` from `ServerRepository` and gets the **decrypted** password; no path uses the raw `ServerEntity.password`. Crypto logic lives in pure-JVM `AesGcmCipher` (unit-testable); `CredentialCrypto` only wraps Keystore key management.
-- **Imported private keys & software Ed25519 keys are already AES-GCM encrypted at rest** (`SshKeyManager`, Keystore wrapping key `ssh_import_wrapper_aes`): PEM+passphrase payload with 12-byte IV prefix, legacy-plaintext fallback on read. `getPrivateKeyForAuth` decrypts software keys before parsing PKCS8 — don't "add encryption" assuming these files are plaintext.
-- **Server form validation**: shared `ServerFormValidator` (`ui/screen/server/ServerFormValidator.kt`) enforces host format (hostname/IPv4/IPv6, no whitespace/control chars), port 1-65535, socksPort 1024-65535, MTU 576-1500, keepAlive 0-3600, username charset — used by both the edit screen (inline errors, save blocked) and the wizard. Errors map to `server_error_*` / `wizard_invalid_port` string resources.
-- **UDP 降级已落地**: `UdpRelay` 仅保留 DNS 拦截与回程组包, 非 53 UDP 丢弃计数; `Icmpv6Responder` 对 fd00::/8 段内任意 NS 回 NA (IPv6 假 IP 邻居发现).
-
-## Device Testing (adb)
-
-- Debug builds get `applicationIdSuffix = ".debug"` → package is `cn.srv0.sshinjector.debug` (force-stop that, not the release id)
-- `adb install` needs the device **unlocked with USB install authorized**, or it fails `INSTALL_FAILED_USER_RESTRICTED` (MIUI: enable "Install via USB" in developer options; a locked screen also blocks it)
-- After `adb install -r`, **must `am force-stop`** the package before relaunching, or the **old process keeps running old code** (cost hours of confusing logs)
-- Repeated connect/disconnect cycles accumulate **server-side SSH sessions** → SSH connect times out (`socket is not established`); wait for server cleanup or switch network before assuming a code regression
-- Whitelist mode does NOT `addDisallowedApplication(ownPackage)`; Android sends the VPN owner's traffic into the TUN, so the SSH connect can self-loop. If SSH times out while nc/ping work, suspect this
-
-## Remote
-
-- Repo moved: `tongtf/ssh-injector.git` → **`tongtf/sshinjector.git`**
-- HTTPS push needs credentials; **use SSH** (`git@github.com:tongtf/sshinjector.git`) — local `~/.ssh/id_ed25519` is set up
-- **Release flow**: bump `versionCode`/`versionName` in `app/build.gradle.kts`, commit `chore: bump version to X.Y.Z`, push main, then `git tag vX.Y.Z && git push origin vX.Y.Z` — the tag triggers build-release (APK/AAB + GitHub Release). To re-release after a fix: `git tag -d vX && git push origin :refs/tags/vX && git tag vX && git push origin vX`. Poll `https://api.github.com/repos/tongtf/sshinjector/actions/runs?per_page=1` for the run status (`gh` CLI is not installed locally — use `curl`)
+- **Android 上 JSch 的 curve25519 不可用**：KEX 白名单必须含 ECDH（nistp256/384/521），
+  否则连 OpenSSH 10 会 `Algorithm negotiation fail`。
+- **Play 下载卡「等待中」**：可能是服务器 `/etc/gai.conf` 强制 IPv4 优先，而 Google Play
+  CDN 的 IPv4:443 在部分 VPS 段不可用；注释 `precedence ::ffff:0:0/96 100` 后恢复（详情见
+  [[Troubleshooting]]）。
+- **keepAlive = 0 是关闭心跳**，不是 `delay(0)` 忙循环。
+- **minSdk 33 的前台服务类型**：`specialUse` 是 API 34 才有的值，13 上必须走
+  `ServiceCompat.startForeground(..., 0)`。
+- **白名单空名单**：必须退化为 SYSTEM DNS 直连，否则假 IP 无路由 → 断网。
+- **JSch 一条 Session 只有一个读线程**：`max_input_buffer_size` 必须 1MB，否则一个慢消费者
+  会冻结整条会话的所有通道。
+- **多语言**：用户可见文案不硬编码；四份 `values{,-en,-ru,-zh-rCN}` 同步；`HealthStep`/
+  `ConnectStage` 持 `@StringRes`。

@@ -1,32 +1,32 @@
 # Diagram 图集
 
-> 基于代码事实梳理的架构、状态机、流程与时序图。每个图均对照源码调用链（file:line）生成，图集随代码演进同步更新。
+> 全部图为 **Mermaid 源码**（GitHub / GitHub Wiki 原生渲染），随代码更新；不再使用过期 PNG。
+> 最后同步：**2026-12-01 · v1.3.5**。实现细节以仓库根 `AGENTS.md` 为准。
 
 ## 🗺 架构
 
-- [[architecture-system]] — 系统架构：UI / VPN 引擎 / 本地代理与持久化三层
+- [[architecture-system]] — 系统架构：UI / VPN 引擎 / 本地代理 / 持久化 + 观测
 
 ## 🔁 状态机
 
-- [[vpn-state]] — VPN 连接状态机：Disconnected ↔ Connecting ↔ Connected ↔ Disconnecting + Failed（含 SSH 池全失败 → 自动重连）
-- [[socks5-state]] — SOCKS5 连接状态机：握手 → 请求 → 中继 → 关闭
-- [[ssh-reconnect-state]] — SSH 会话池重连状态机：3 会话池 · 线性退避 ≤5 次 · Pool Failed
+- [[vpn-state]] — VPN 连接状态机（Disconnected ↔ Connecting ↔ Connected ↔ Disconnecting + Failed）
+- [[socks5-state]] — SOCKS5 连接状态机（握手 → 认证 → Connecting → Relaying → 关闭）
+- [[ssh-reconnect-state]] — SSH 池 / 通道预算 / 池失败重连
 
 ## 🔀 流程
 
-- [[packet-flow]] — 数据包处理流程：TUN 读 → 协议分派（TCP/UDP/ICMPv6/DNS）
-- [[vpn-connect-flow]] — VPN 启动连接流程：门控 → 前台服务 → TUN → 隧道 → Connected
-- [[tcp-flow]] — TCP 数据通路流程：SYN → SOCKS5 通道 → 回向直通
-- [[dns-flow]] — DNS 拦截流程：REMOTE 假 IP / SYSTEM 直查 / 非 A-AAAA 直查
-- [[provisioning-flow]] — 服务器一键配置流程
-- [[key-flow]] — 密钥管理流程：Keystore / AES-GCM / 三来源
+- [[packet-flow]] — TUN 读 → 协议分派（TCP / UDP / ICMPv6 / DNS）
+- [[vpn-connect-flow]] — 启动连接：阶段、附加出口、失败归因
+- [[tcp-flow]] — SYN → 本地 SOCKS → SSH 通道 → 回程直通
+- [[dns-flow]] — REMOTE / SYSTEM / WHITELIST / DOMAIN_SPLIT
+- [[provisioning-flow]] — 一键配置 6 步（含 dropbear 分支）
+- [[key-flow]] — Keystore / 导入加密 / JSch 认证 / 公钥导出
 
 ## 📈 时序
 
-- [[vpn-start-sequence]] — VPN 启动时序调用链
-- [[tcp-data-sequence]] — TCP 数据通路时序（出向背压 / 回向直通）
-- [[dns-sequence]] — DNS 解析时序（REMOTE vs SYSTEM）
+- [[vpn-start-sequence]] — UI → Service → Controller → Tunnel → SSH → SOCKS
+- [[tcp-data-sequence]] — 出向背压 / 回程直通 / 窗口闸门 / 关闭语义
+- [[dns-sequence]] — 假 IP vs 受保护直查 vs 远端解析
 
-## 📅 甘特图
-
-- [[timeline-gantt]] — 开发任务并行度：4 条并行泳道 · 串行依赖 / 批次门禁
+> 旧版 PNG（`images/`）已删除：它们停留在 2026-10-08，图中仍有 “Android 14+ / 3 会话线性退避”
+> 等过期信息。
