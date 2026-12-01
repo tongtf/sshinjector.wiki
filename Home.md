@@ -4,7 +4,7 @@
 > `direct-tcpip` 隧道转发，可只让选定应用走代理；支持多出口分流、域名统计、资源档位与用量限制。
 
 **仓库**：[github.com/tongtf/sshinjector](https://github.com/tongtf/sshinjector) ·
-**版本**：**v1.3.5**（versionCode 26） · **License**：MIT
+**版本**：**v1.3.6**（versionCode 27） · **License**：MIT
 
 ---
 
