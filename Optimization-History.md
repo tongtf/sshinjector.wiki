@@ -43,6 +43,19 @@
 - 修复 `AppUsageStore` 手动分类被 AUTO 覆盖、`AppUidLabels` 失败负缓存、`RemoteLookup`
   查询 ID 零值。
 
+## 2026-12 · 1.3.7 全量审计与 CI 闭环
+
+- OCR 全量 627 条发现逐条复核（328 confirmed / 150 needs verify / 149 false positive），
+  20 个并行批次修复；单测 806 → 927，覆盖率 31.35%，变异冒烟 11/11。
+- 数据面回归修复：上行背压重排/丢包、IPv6 粘包定界、SOCKS5 通道泄漏、TunWriter 竞态、
+  DNS QR/ID 校验、回程缓存/关闭语义、SessionTeardown 取消清理。
+- 启动期网络误重连：系统 VALIDATED 回调晚到不再触发整会话重连（预置当前物理网络）。
+- Nightly instrumented 真正跑通：`setup-android` 包名、TCG、universal APK、
+  serialization 1.8.1、报告提前上传；15/15 通过。
+- 新增 `scripts/ci_autofix.py`：失败归因 → 重跑/OpenCode 修复 → 门禁 → autofix PR。
+- 经验：**CI 红不一定是代码错**；基础设施/配置失败必须与代码失败分开归因，否则自动修复会
+  为了“修绿”改坏门禁。
+
 ## 明确不做/已否决
 
 - **UDP 中继 / UDP ASSOCIATE**：本地代理只监听 TCP；不要加“假 UDP 中继”。非 DNS UDP 明确

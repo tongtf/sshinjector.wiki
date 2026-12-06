@@ -4,7 +4,7 @@
 > `direct-tcpip` 隧道转发，可只让选定应用走代理；支持多出口分流、域名统计、资源档位与用量限制。
 
 **仓库**：[github.com/tongtf/sshinjector](https://github.com/tongtf/sshinjector) ·
-**版本**：**v1.3.6**（versionCode 27） · **License**：MIT
+**版本**：**v1.3.7**（versionCode 28） · **License**：MIT
 
 ---
 
@@ -21,7 +21,7 @@
 
 ### 开发
 - [[Developer-Guide]] — 构建、架构、数据流、关键不变量、发布流程
-- [[Testing]] — 806 单测、覆盖率 ratchet、夜间真机、变异冒烟
+- [[Testing]] — 927 单测、覆盖率 ratchet、夜间真机、变异冒烟 11/11
 - [[Diagrams]] — 架构 / 状态机 / 流程 / 时序（Mermaid，随代码更新）
 - [[Changelog]] — 版本变更摘要
 - [[Optimization-History]] — 性能与质量演进记录
@@ -67,7 +67,7 @@ VpnService TUN
 ## 🚀 快速开始
 
 1. 从 [GitHub Releases](https://github.com/tongtf/sshinjector/releases) 下载对应 ABI 的 APK
-   （`sshinjector-1.3.5-arm64-v8a-release.apk` / `...-armeabi-v7a-release.apk`）。
+   （`sshinjector-1.3.7-arm64-v8a-release.apk` / `...-armeabi-v7a-release.apk`）。
 2. 添加服务器：
    - **一键配置**：设置 → 服务器管理 → 右上角「+」→「一键服务器配置」（推荐）；
    - **手动添加**：填主机/端口/用户名，生成或导入密钥，自行部署公钥。
@@ -80,11 +80,12 @@ VpnService TUN
 
 ## 🧪 质量与回归
 
-- **806** 个 JVM 单测（0 skipped），CI 每次执行；
+- **927** 个 JVM 单测（0 skipped），CI 每次执行；
 - 覆盖率按包 ratchet（关键包有绝对下限）；
 - `TestHygieneTest` 禁止假断言/静默跳过；
-- 夜间模拟器跑真实 Keystore / Room 迁移；
-- 变异冒烟验证关键用例真的会红。
+- 夜间模拟器跑真实 Keystore / Room 迁移（2026-12 已实际跑通 15/15）；
+- 变异冒烟 11/11 验证关键用例真的会红；
+- `scripts/ci_autofix.py` 可监控 CI 失败并生成 autofix PR（不自动 merge）。
 
 细节与命令见 [[Testing]]。
 

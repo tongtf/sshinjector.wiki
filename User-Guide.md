@@ -1,6 +1,6 @@
 # SSHInjector 使用指南
 
-> 适用于 **v1.3.5**（Android 13+）。快速入门见 [[Home]]；服务端逐条命令见 [[Server-Setup]]。
+> 适用于 **v1.3.7**（Android 13+）。快速入门见 [[Home]]；服务端逐条命令见 [[Server-Setup]]。
 > 多出口、域名统计、资源档位等专题见 [[Multi-Exit-Routing]] / [[Domain-Statistics]] / [[Resource-Profiles]]。
 
 ## 目录

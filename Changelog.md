@@ -3,6 +3,48 @@
 > 完整变更与构建产物见 [GitHub Releases](https://github.com/tongtf/sshinjector/releases)。
 > Release notes 由 git-cliff 从 Conventional Commits 生成。
 
+## v1.3.7（2026-12-06）
+
+**全量审计与修复**
+
+- OCR 全量扫描 627 条发现，逐条人工复核：328 CONFIRMED / 150 NEEDS_VERIFY / 149 FALSE_POSITIVE，
+  其中 225 条功能性缺陷进入修复清单；20 个并行批次落地。
+- 单测 **806 → 927**（0 skipped）；覆盖率 **31.35%**；变异冒烟 **11/11** 被捕获。
+
+**数据面 / 隧道**
+
+- 上行背压重排与丢包、IPv6 粘包载荷定界、SOCKS5 异常通道泄漏、TunWriter 入队/关闭竞态。
+- DNS 响应 QR/ID 校验（防串包/伪造）、非 A/AAAA 缓存 tag、protect 失败不再污染故障归因。
+- 回程窗口/批量写/关闭语义、客户端半关闭先排空回程、`SessionTeardown` 取消时仍完成清理。
+- 路由规则去重按网段归一、513 条上限拒绝写入、URL/CIDR 占位地址校验。
+- 网络切换启动期误重连修复（系统 VALIDATED 回调晚到不再触发整会话重连）。
+
+**SSH / 密钥 / 数据层**
+
+- 服务器端点变化时指纹清空并入事务；known_hosts 读失败 fail-closed（不再静默 re-TOFU）。
+- 导入密钥大小在写入前校验；生成别名改 UUID；exec `stderr` 从 sink 正确读取。
+- Room 迁移 SQL 兼容 SQLite 3.32；Room 2.8.4 的 serialization 统一 1.8.1（修复 instrumented
+  `AbstractMethodError`）。
+- 域名/广告名单原子写、取消恢复状态、统计聚合/CSV/UID 归属边界修复。
+
+**UI / 资源 / 观测**
+
+- 多个 ViewModel 的代际/Mutex/取消/loading 修复；滑块与输入草稿不再逐帧落库或旋转丢失。
+- 域名统计/多出口/白名单/服务器编辑等页面的竞态与空状态修复。
+- 数据面快照与故障归因继续作为无 adb 现场唯一证据。
+
+**CI / 工程**
+
+- Nightly instrumented 修复：`setup-android` 包名、TCG 软件模拟、universal APK、报告提前上传。
+- 新增 `scripts/ci_autofix.py`：GitHub Actions 失败监控 + 归因 + OpenCode 修复 + 门禁 + PR。
+- CI artifact 409、覆盖率基线、AdBlock 测试 flake 修复。
+
+## v1.3.6（2026-12-01）
+
+- 使用帮助改为应用内可搜索离线手册。
+- 首次引导 / 主操作 / 确认提示优化；服务器表单补齐填写提示；全局覆盖提示四语资源。
+- Release notes 在 git-cliff 失败时回退 `git log` 生成。
+
 ## v1.3.5（2026-12-01）
 
 **质量与回归防护**
@@ -50,4 +92,4 @@
 - v1.2.x：域名访问统计、应用 uid 归属、远端解析、资源档位/用量/自动优化。
 - v1.0.x：核心 VPN/SSH/SOCKS5、一键服务器配置、白名单、DNS 假 IP。
 
-> 各版本的精确提交列表：`git log v1.3.4..v1.3.5 --oneline`。
+> 各版本的精确提交列表：`git log v1.3.6..v1.3.7 --oneline`。

@@ -1,6 +1,6 @@
 # 开发指南
 
-> 面向 **v1.3.5**。架构与实现细节以仓库根 **`AGENTS.md`** 为最终事实源；本页是给新开发者的导览。
+> 面向 **v1.3.7**。架构与实现细节以仓库根 **`AGENTS.md`** 为最终事实源；本页是给新开发者的导览。
 
 ## 1. 项目概览
 
@@ -22,7 +22,13 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew ktlintCheck detekt
 JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew lintDebug
 JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew assembleRelease
 JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew bundleRelease
+# x86_64 模拟器 (Nightly): 关闭 arm ABI split，安装 universal debug APK
+JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew connectedDebugAndroidTest -PuniversalApk
 ```
+
+- 托管 runner 无 `/dev/kvm` 时需 `ANDROID_I_WANT_MY_TCG=yes`，否则 emulator 拒绝 `-accel off`。
+- Room 2.8.4 的 `room-migration` 用 kotlinx-serialization 1.8.1 生成 serializers；根
+  `build.gradle.kts` 已把 core/json/bom 统一 force 到 1.8.1（1.7.3 会 `AbstractMethodError`）。
 
 - 产物按 ABI 拆分：`sshinjector-<version>-arm64-v8a[-debug].apk` / `...-armeabi-v7a...`；
   AAB 为 `sshinjector-<version>-release.aab`；**脚本引用一律用 glob，不要写死版本号**。
@@ -87,7 +93,7 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@17 ./gradlew bundleRelease
 
 ## 6. 测试与质量门禁
 
-当前 **806** 个 JVM 单测；CI 分离执行 ktlint / detekt / lint / 单测 / 覆盖率 / androidTest 编译。
+当前 **927** 个 JVM 单测；CI 分离执行 ktlint / detekt / lint / 单测 / 覆盖率 / androidTest 编译。
 详见 [[Testing]]。核心门禁：
 
 - `TestHygieneTest`：禁止恒真断言、自比较、裸 `assert`、`@Ignore`/`Assume`、`runCatching.isSuccess`。
@@ -108,6 +114,20 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
 CI：`.github/workflows/ci.yml`（PR/main）+ `.github/workflows/android-nightly.yml`（每日真机）。
+
+### CI 失败自动修复
+
+`scripts/ci_autofix.py` 是本地 watcher（launchd 模板
+`scripts/com.tongtf.sshinjector.ci-autofix.plist.example`）：
+
+1. 轮询同仓 `main` 上 `CI/CD` / `Android Nightly` 的失败 run；
+2. 归因：CI 配置 → 只通知；基础设施 → 自动重跑一次；测试失败 → 先重跑排除 flaky；
+3. 代码问题 → 独立 worktree 调 OpenCode，跑 `testDebugUnitTest/ktlint/detekt/lintDebug` +
+   测试基线 → 通过后 push `autofix/ci-*` 并开 PR；
+4. **不自动 merge、不直接 push main**；diff 上限 25 文件 / 800 行。
+
+手动 dry-run：`python3 scripts/ci_autofix.py --once --dry-run`；完整说明见
+`docs/specs/ci-autofix.md`。
 
 ## 8. 常见坑（摘要，完整版见 `AGENTS.md`）
 

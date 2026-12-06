@@ -1,15 +1,15 @@
 # 测试与质量门禁
 
-> 适用 **v1.3.5**。目标：让“改坏原有行为”在合并前必然变红，而不是靠人记得跑测试。
+> 适用 **v1.3.7**。目标：让“改坏原有行为”在合并前必然变红，而不是靠人记得跑测试。
 
 ## 1. 当前基线
 
 | 项 | 数值 |
 |---|---|
-| JVM 单测 | **806** 个（0 skipped），CI 每次执行 |
-| instrumented | 15 个，PR 只编译；夜间在模拟器执行 |
-| 覆盖率 | overall ~29%；`domain/vpn` 75.8%、`routing` 95.9%、`exit` 97.4%、`tunnel` 88.4%、`model` 95.4% |
-| 变异冒烟 | 3 处关键逻辑定点改坏，3/3 被用例抓到 |
+| JVM 单测 | **927** 个（0 skipped），CI 每次执行 |
+| instrumented | 15 个，PR 只编译；夜间在模拟器执行（2026-12 已跑通 15/15） |
+| 覆盖率 | overall **31.35%**；关键包保持绝对下限（routing/exit/tunnel/model 等） |
+| 变异冒烟 | **11** 处关键逻辑定点改坏，11/11 被用例抓到 |
 
 ## 2. 本地命令
 
@@ -23,6 +23,7 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17
 ./gradlew assembleDebug               # 编译检查
 ./gradlew assembleDebugAndroidTest    # androidTest 编译检查（无设备）
 ./gradlew connectedDebugAndroidTest   # 有设备时跑真机测试
+./gradlew connectedDebugAndroidTest -PuniversalApk  # x86_64 模拟器：关闭 arm ABI split
 
 # 覆盖率（JaCoCo，按需开启，不拖慢日常单测）
 ./gradlew createDebugUnitTestCoverageReport -Pcoverage
@@ -34,7 +35,7 @@ python3 scripts/check_coverage.py
 `.github/workflows/ci.yml`：
 
 1. ktlint / detekt / lint（分开跑，避免 runner OOM）；
-2. `testDebugUnitTest` + 测试数量基线（`scripts/test-baseline.json`，当前 ≥806，skipped=0）；
+2. `testDebugUnitTest` + 测试数量基线（`scripts/test-baseline.json`，当前 ≥927，skipped=0）；
 3. 覆盖率报告 + ratchet（`scripts/coverage-baseline.json`，按包只升不降 + 关键包绝对下限）；
 4. `assembleDebugAndroidTest`（androidTest 至少能编译）；
 5. 失败上传 test-results / reports / coverage artifact。
@@ -42,8 +43,11 @@ python3 scripts/check_coverage.py
 `.github/workflows/android-nightly.yml`（每日 02:00 + 手动）：
 
 - 模拟器 API 33 跑 `connectedDebugAndroidTest`：真实 Keystore、Room 5→7 迁移、DAO CAS/事务；
+- 无 KVM runner 用 `ANDROID_I_WANT_MY_TCG=yes` 软件模拟；x86_64 模拟器用 `-PuniversalApk`
+  构建 universal debug APK（arm-only split 会报 `0 compatible devices`）；
 - 数据面用例重复 3 次抓 flaky；
-- 变异冒烟 `scripts/mutation_smoke.py`。
+- 变异冒烟 `scripts/mutation_smoke.py`（11 处）；
+- 失败时先上传 reports/androidTest-results，再跑后续步骤，避免卡住导致证据丢失。
 
 ## 4. 测试卫生与防假绿
 
@@ -55,8 +59,9 @@ python3 scripts/check_coverage.py
 - `@Ignore` / `Assume.`（静默跳过）；
 - `runCatching { ... }.isSuccess`（吞异常）。
 
-关键用例还要求“改坏生产必须红”，本仓库已用变异冒烟固定三条：
-Icmpv6 NS 偏移、RemoteLookup 查询 ID 零保护、RoutingApplyDecision 默认关闭组合。
+关键用例还要求“改坏生产必须红”，本仓库已用变异冒烟固定 **11** 组：
+Icmpv6 NS 偏移、RemoteLookup 查询 ID 零保护、RoutingApplyDecision 默认关闭组合、
+DNS AAAA gate、通道候选/预算、SessionTeardown、池失败退避等。
 
 ## 5. 黄金与属性测试
 
@@ -81,7 +86,7 @@ Icmpv6 NS 偏移、RemoteLookup 查询 ID 零保护、RoutingApplyDecision 默�
 - Compose 屏幕 UI 测试（需要 Hilt 测试运行器 + 模拟器）；
 - `SshVpnService` / `VpnController` 编排状态机（已抽 `NetworkReconnectPolicy`、
   `ConnectIntent`、`shouldCleanupFailureSession` 等纯策略兜底）；
-- PIT 全量变异（以 3 条定点变异冒烟替代）。
+- PIT 全量变异（以 11 条定点变异冒烟替代）。
 
 真实平台回归仍建议发版前跑一次真机验收清单：
 `docs/specs/2026-10-18-device-verification-checklist.md`（S0–S55）。
