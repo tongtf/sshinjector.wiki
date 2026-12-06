@@ -89,4 +89,4 @@ DNS AAAA gate、通道候选/预算、SessionTeardown、池失败退避等。
 - PIT 全量变异（以 11 条定点变异冒烟替代）。
 
 真实平台回归仍建议发版前跑一次真机验收清单：
-`docs/specs/2026-10-18-device-verification-checklist.md`（S0–S55）。
+`docs/specs/2026-10-18-device-verification-checklist.md`（S0–S46）。
